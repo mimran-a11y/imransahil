@@ -139,6 +139,63 @@ $('savedList').addEventListener('click', async e => {
   await sb.from('formulas').delete().eq('id', id); loadSaved();
 });
 
+// ---- admin: sign-up list (the database only returns rows to the admin account)
+let isAdmin = false, admRows = [];
+const ROLE = { farmer: 'Farmer', feed_mill: 'Feed mill', nutritionist: 'Nutritionist / vet', other: 'Other' };
+const dt = v => v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+async function checkAdmin() {
+  isAdmin = false;
+  if (user) { const { data } = await sb.rpc('is_admin'); isAdmin = data === true; }
+  $('navAdmin').hidden = !isAdmin;
+  if (location.hash === '#admin') loadAdmin();
+}
+async function loadAdmin() {
+  const note = $('admNote');
+  if (!user || !isAdmin) { note.innerHTML = 'This page is only for the app owner. <a href="#account">Log in</a>'; $('admRows').innerHTML = ''; $('admKpis').innerHTML = ''; $('admSplit').innerHTML = ''; return; }
+  note.textContent = 'Loading…';
+  const { data, error } = await sb.rpc('admin_list_users');
+  if (error) { note.textContent = friendly(error); return; }
+  admRows = data || [];
+  const now = Date.now(), wk = 7 * 864e5;
+  const n = admRows.length, week = admRows.filter(r => now - new Date(r.signed_up) < wk).length;
+  const active = admRows.filter(r => r.last_sign_in && now - new Date(r.last_sign_in) < wk).length;
+  const saved = admRows.filter(r => r.formulas > 0).length;
+  note.textContent = `${n} account${n === 1 ? '' : 's'} · newest first. Unconfirmed accounts haven't opened their email link yet.`;
+  $('admKpis').innerHTML = [[n, 'Total sign-ups'], [week, 'New this week'], [active, 'Active this week'], [saved, 'Saved a formula']]
+    .map(([v, l]) => `<div class="kpi"><b>${fmt(v)}</b><span>${l}</span></div>`).join('');
+  $('admKpis').style.gridTemplateColumns = 'repeat(auto-fit,minmax(140px,1fr))';
+  const count = key => { const m = {}; for (const r of admRows) { const k = (key(r) || '').trim() || 'Not given'; m[k] = (m[k] || 0) + 1; } return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 6); };
+  const bars = (title, rows) => { const mx = Math.max(1, ...rows.map(r => r[1])); return `<div><h3>${title}</h3>${rows.map(([k, v]) => `<div class="hb"><span>${esc(k)}</span><i style="width:${v / mx * 100}%"></i><b>${v}</b></div>`).join('') || '<p class="note">No data yet</p>'}</div>`; };
+  $('admSplit').innerHTML = bars('By city', count(r => r.city ? r.city.replace(/\b\w/g, c => c.toUpperCase()) : '')) + bars('By role', count(r => ROLE[r.role] || r.role));
+  drawAdmin();
+}
+function filtered() {
+  const q = $('admQ').value.trim().toLowerCase(), role = $('admRole').value;
+  return admRows.filter(r => (!role || r.role === role) && (!q || [r.full_name, r.phone, r.email, r.farm_name, r.city].join(' ').toLowerCase().includes(q)));
+}
+function drawAdmin() {
+  const rows = filtered();
+  $('admRows').innerHTML = rows.map(r => `<tr>
+    <td><b>${esc(r.full_name || '—')}</b>${r.confirmed ? '' : ' <span class="pill warn">unconfirmed</span>'}</td>
+    <td class="nw">${r.phone ? `<a href="https://wa.me/${esc(waNum(r.phone))}" target="_blank" rel="noopener">${esc(r.phone)}</a>` : '—'}</td>
+    <td>${esc(r.email)}</td><td>${esc(r.farm_name || '—')}</td><td>${esc(r.city || '—')}</td>
+    <td><span class="pill">${esc(ROLE[r.role] || r.role || '—')}</span></td>
+    <td class="n">${r.birds != null ? fmt(r.birds) : '—'}</td><td class="n">${fmt(r.formulas)}</td>
+    <td class="nw">${dt(r.signed_up)}</td><td class="nw">${dt(r.last_sign_in)}</td></tr>`).join('') || '<tr><td colspan="10">No matching sign-ups.</td></tr>';
+}
+// Pakistani mobile 03xx… → 923xx… for WhatsApp links
+const waNum = p => { let d = String(p).replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '92' + d.slice(1); return d; };
+$('admQ').addEventListener('input', drawAdmin);
+$('admRole').addEventListener('change', drawAdmin);
+$('admRefresh').addEventListener('click', loadAdmin);
+$('admCsv').addEventListener('click', () => {
+  const cols = ['full_name', 'phone', 'email', 'farm_name', 'city', 'role', 'birds', 'formulas', 'signed_up', 'last_sign_in', 'confirmed'];
+  const cell = v => { v = v == null ? '' : String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const csv = [cols.join(',')].concat(filtered().map(r => cols.map(c => cell(r[c])).join(','))).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = `feed-signups-${new Date().toLocaleDateString('en-CA')}.csv`; document.body.appendChild(a); a.click(); a.remove();
+});
+
 // ---- render by state
 function render() {
   const nav = $('navAcct');
@@ -149,17 +206,18 @@ function render() {
   if (user) $('acctEmail').textContent = 'Signed in as ' + user.email;
   $('saveF').textContent = user ? 'Save to my account' : 'Sign up to save';
 }
-FF.onRoute = r => { if (r === 'saved') loadSaved(); };
+FF.onRoute = r => { if (r === 'saved') loadSaved(); if (r === 'admin') loadAdmin(); };
 
 if (sb) {
   sb.auth.onAuthStateChange((event, session) => {
     const was = user && user.id; user = session ? session.user : null;
     if (event === 'PASSWORD_RECOVERY') { recovering = true; location.hash = '#account'; }
     render();
-    if (user && user.id !== was) { setTimeout(() => { loadProfile(); loadPrices(); if (location.hash === '#saved') loadSaved(); }, 0); }
-    if (!user) { profile = null; pricesLoaded = false; if (location.hash === '#saved') loadSaved(); }
+    if (user && user.id !== was) { setTimeout(() => { loadProfile(); loadPrices(); checkAdmin(); if (location.hash === '#saved') loadSaved(); }, 0); }
+    if (!user) { profile = null; pricesLoaded = false; isAdmin = false; $('navAdmin').hidden = true; if (location.hash === '#saved') loadSaved(); if (location.hash === '#admin') loadAdmin(); }
   });
 }
 render();
 if (location.hash === '#saved') loadSaved();
+if (location.hash === '#admin') loadAdmin();
 }

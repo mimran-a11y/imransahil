@@ -53,6 +53,19 @@ input,select,button{font:inherit;font-size:16px;color:inherit}
 .ctx .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px max(5vw,16px);align-items:center}
 .ctx b{white-space:nowrap}.ctx a{color:var(--red);font-weight:700}
 [hidden]{display:none!important}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:8px 0 18px}
+@media(max-width:600px){.split{grid-template-columns:minmax(0,1fr)}}
+.split h3{margin:0 0 6px;font-size:15px}.hb{display:grid;grid-template-columns:8em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.hb i{display:block;height:10px;border-radius:5px;background:var(--gold)}.hb b{text-align:end}
+.admbar{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.admbar input,.admbar select{min-height:44px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.admbar input{flex:1 1 220px}
+.adm td{font-size:14px}.adm td.nw{white-space:nowrap}.adm a{color:var(--ink)}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12px;white-space:nowrap}
+.pill.warn{border-color:var(--red);color:var(--red)}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start!important;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--mute);font-size:13px}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
 .form{display:flex;flex-direction:column;gap:12px;margin-top:8px}
 .form label{display:flex;flex-direction:column;font-weight:700;font-size:14px;gap:4px}
 .form input,.form select{min-height:44px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
@@ -95,7 +108,7 @@ td.n,th.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 .note{font-size:15px;color:var(--mute);max-width:75ch}
 .entry li{margin:6px 0}
 @media(max-width:600px){
- .nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%}
+ .nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:100%}
  .nav a{padding:4px 1px;font-size:12.5px}
  .kpi{padding:10px 8px}
  .nut th:nth-child(4),.nut td:nth-child(4){display:none}
@@ -114,6 +127,7 @@ td.n,th.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
     <a href="#insights">Insights<small>بچت</small></a>
     <a href="#saved">Saved<small>محفوظ</small></a>
     <a href="#account" id="navAcct">Sign up<small>اکاؤنٹ</small></a>
+    <a href="#admin" id="navAdmin" hidden>Admin<small>ایڈمن</small></a>
   </nav>
 </div></header>
 <div class="ctx" id="ctx"><div class="wrap"><span>Feed: <b id="cxType">—</b></span><span>Cost: <b id="cxCost">—</b></span><span>Batch: <b id="cxBatch">—</b></span><a href="#formulate" id="cxChange">Change</a></div></div>
@@ -269,6 +283,22 @@ td.n,th.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
   <p class="amsg" id="amsg" role="status"></p>
 </div></section>
 </div>
+
+<!-- PAGE 8: ADMIN (only shown to admins; data protected in the database) -->
+<div class="page" id="p-admin" hidden>
+<section class="band"><div class="wrap">
+  <h2>Sign-ups</h2><div class="ur">رجسٹرڈ صارفین</div>
+  <p class="note" id="admNote">Loading…</p>
+  <div class="kpis" id="admKpis"></div>
+  <div class="split" id="admSplit"></div>
+  <div class="admbar">
+    <label for="admQ" class="sr">Search</label><input id="admQ" type="search" placeholder="Search name, phone, city, farm…">
+    <select id="admRole" aria-label="Filter by role"><option value="">All roles</option><option value="farmer">Farmers</option><option value="feed_mill">Feed mills</option><option value="nutritionist">Nutritionists / vets</option><option value="other">Other</option></select>
+    <button class="btn" id="admCsv">Download CSV</button><button class="btn" id="admRefresh">Refresh</button>
+  </div>
+  <div class="scroll"><table class="stack adm"><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Farm / business</th><th>City</th><th>Role</th><th class="n">Birds</th><th class="n">Formulas</th><th>Signed up</th><th>Last active</th></tr></thead><tbody id="admRows"></tbody></table></div>
+</div></section>
+</div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/javascript-lp-solver@0.4.24/prod/solver.js"></script>
@@ -362,16 +392,17 @@ function savings(){const L=window._last,c=+st.cur||0;const set=(i,v)=>$(i).textC
   if(!L||!c){['sKg','sBag','sBatch'].forEach(i=>set(i,'—'));return}
   const d=c-L.ck;set('sKg','PKR '+fmt(d,2));set('sBag','PKR '+fmt(d*st.bag));set('sBatch','PKR '+fmt(d*st.batch))}
 $('cur').value=st.cur||'';$('cur').addEventListener('input',e=>{st.cur=+e.target.value||0;save();savings()});
-const ROUTES=['formulate','nutrients','ingredients','insights','about','saved','account'];
+const ROUTES=['formulate','nutrients','ingredients','insights','about','saved','account','admin'];
 function route(){const h=location.hash.slice(1);const r=ROUTES.includes(h)?h:'formulate';
   for(const x of ROUTES)$('p-'+x).hidden=x!==r;
   document.querySelectorAll('.nav a').forEach(a=>{if(a.getAttribute('href')==='#'+r)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  $('ctx').hidden=['formulate','account','about'].includes(r);window.FF&&FF.onRoute&&FF.onRoute(r);window.scrollTo(0,0)}
+  $('ctx').hidden=['formulate','account','about','admin'].includes(r);window.FF&&FF.onRoute&&FF.onRoute(r);window.scrollTo(0,0)}
 window.FF={getSt:()=>st,setIngs:v=>{st.ings=v||{};save();run()},fmt,esc,COL,route};
 window.addEventListener('hashchange',route);route();
 run();
 }
 </script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="account.js"></script>
 </body>
 </html>
