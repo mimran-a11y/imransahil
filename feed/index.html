@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Least-Cost Feed Formulator</title>
+<meta name="claude:search" content="A least-cost poultry feed formulation tool that solves a linear program to find the cheapest ingredient mix meeting nutrient targets. Users pick broiler starter, grower, finisher or layer feed, edit local ingredient prices and limits, and see the mix, cost per kg and per bag, and a nutrient check. Labels in English and Urdu; works like a feed mill ration calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Noto+Nastaliq+Urdu:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working feed-mill tool, practical and confident.
+   IDEA: the printed formulation card stapled to a feed sack.
+   PICTURE: a feed sack filled with the live mix in layers, cost stamped large.
+   COLOUR+TYPE: maize gold field, charcoal ink, comb red accent; Archivo + Noto Nastaliq Urdu.
+   LAYOUT: gold band with selectors, sack + mix side by side, nutrient check, price list. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16140f);--ink:light-dark(#1d1a14,#f3efe4);--mute:light-dark(#6b6457,#a9a191);--gold:#f4c02c;--gold-ink:#1d1a14;--red:#d4322a;--line:light-dark(#e6e0d2,#35302a);--card:light-dark(#faf7ef,#1f1c16);--ok:light-dark(#2f7d4a,#6cc28a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.ur{font-family:"Noto Nastaliq Urdu",serif;font-size:.86em;line-height:1.9;direction:rtl;unicode-bidi:isolate;text-align:left;color:var(--mute)}
+h1,h2{line-height:1.05;text-wrap:balance;margin:0}h2{font-size:clamp(22px,3vw,30px);font-weight:800}
+input,select,button{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--gold);color:var(--gold-ink)}
+.top h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+.top .ur{color:#5a4a12;font-size:20px}
+.top p.lead{margin:8px 0 18px;max-width:62ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid var(--gold-ink);background:transparent;color:var(--gold-ink);cursor:pointer;font-weight:700;text-align:start;line-height:1.2}
+.chip small{display:block;font-family:"Noto Nastaliq Urdu",serif;font-weight:500;font-size:13px;line-height:1.6}
+.chip[aria-pressed=true]{background:var(--gold-ink);color:var(--gold)}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:end;margin-top:16px}
+.row label{display:flex;flex-direction:column;font-weight:700;font-size:14px}
+.row input{width:140px;min-height:44px;padding:8px 10px;border:2px solid var(--gold-ink);border-radius:10px;background:#fff8dd;color:#1d1a14}
+</style>
+<style>
+.bar0{position:sticky;top:0;z-index:5;background:var(--gold);color:var(--gold-ink);border-bottom:2px solid var(--gold-ink)}
+.bar0 .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px max(5vw,16px)}
+.brand{font-weight:800;font-size:18px;white-space:nowrap;margin-inline-end:auto}
+.nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav a{flex:none;display:inline-flex;flex-direction:column;align-items:center;min-height:44px;justify-content:center;padding:4px 12px;border-radius:10px;color:var(--gold-ink);text-decoration:none;font-weight:700;font-size:15px;line-height:1.15}
+.nav a small{font-family:"Noto Nastaliq Urdu",serif;font-weight:500;font-size:11px;line-height:1.7}
+.nav a[aria-current=page]{background:var(--gold-ink);color:var(--gold)}
+.ctx{background:var(--card);border-bottom:1px solid var(--line);font-size:14px}
+.ctx .wrap{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px max(5vw,16px);align-items:center}
+.ctx b{white-space:nowrap}.ctx a{color:var(--red);font-weight:700}
+[hidden]{display:none!important}
+.form{display:flex;flex-direction:column;gap:12px;margin-top:8px}
+.form label{display:flex;flex-direction:column;font-weight:700;font-size:14px;gap:4px}
+.form input,.form select{min-height:44px;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}
+.form input:focus{border-color:var(--ink)}
+.form .btn.p{margin-top:6px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tab[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.linkb{background:none;border:0;color:var(--red);font-weight:700;cursor:pointer;min-height:44px;align-self:flex-start;padding:0}
+.amsg{font-weight:700;min-height:1.5em}.amsg.err{color:var(--red)}.amsg.ok{color:var(--ok)}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0;background:var(--card)}
+.card h3{margin:0 0 4px;font-size:18px}.card .meta{font-size:14px;color:var(--mute)}
+.card details{margin-top:8px}.card summary{cursor:pointer;font-weight:700;min-height:32px}
+
+.res{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,48px);align-items:start}
+@media(max-width:760px){.res{grid-template-columns:minmax(0,1fr)}}
+.sackbox{position:relative;max-width:420px;margin:0 auto;width:100%}
+.sackbox svg{width:100%;height:auto;display:block}
+.stamp{position:absolute;left:50%;top:54%;transform:translate(-50%,-50%) rotate(-6deg);background:var(--bg);border:3px solid var(--red);color:var(--red);padding:10px 16px;border-radius:12px;text-align:center;box-shadow:0 6px 18px #0003}
+.stamp b{display:block;font-size:clamp(30px,6vw,44px);line-height:1;white-space:nowrap}
+.stamp span{font-size:13px;font-weight:700;white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:clamp(18px,3vw,26px);white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+th{font-size:13px;color:var(--mute);font-weight:700}
+td.n,th.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-inline-end:8px;vertical-align:-2px}
+.msg{padding:14px 16px;border-radius:12px;border:2px solid var(--red);color:var(--red);font-weight:700;display:none;margin-bottom:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:2px solid var(--ink);background:transparent;cursor:pointer;font-weight:700}
+.btn.p{background:var(--ink);color:var(--bg)}
+.nut td .bar{position:relative;height:10px;border-radius:6px;background:var(--line);min-width:70px}
+.nut td .rng{position:absolute;top:0;bottom:0;background:light-dark(#cfe7d6,#2a4a35);border-radius:6px}
+.nut td .dot{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--ink);border:3px solid var(--bg)}
+.ok{color:var(--ok);font-weight:700;white-space:nowrap}.bad{color:var(--red);font-weight:700;white-space:nowrap}
+.ing input[type=number]{width:96px;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:end}
+.ing input[type=checkbox]{width:22px;height:22px;accent-color:var(--red)}
+.ing td.nm{min-width:150px}.ing td.nm .ur{display:block;font-size:13px;line-height:1.7}
+.note{font-size:15px;color:var(--mute);max-width:75ch}
+.entry li{margin:6px 0}
+@media(max-width:600px){
+ .nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%}
+ .nav a{padding:4px 1px;font-size:12.5px}
+ .kpi{padding:10px 8px}
+ .nut th:nth-child(4),.nut td:nth-child(4){display:none}
+}
+
+.pnext{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:32px}
+.pnext a{min-height:44px;display:inline-flex;align-items:center;padding:8px 16px;border-radius:10px;border:2px solid var(--ink);color:var(--ink);text-decoration:none;font-weight:700}
+@media(min-width:900px){.brand{font-size:20px}}
+</style>
+<header class="bar0"><div class="wrap">
+  <div class="brand">Feed formulator <span class="ur" style="color:#5a4a12;font-size:14px">فیڈ فارمولا</span></div>
+  <nav class="nav" aria-label="Pages">
+    <a href="#formulate">Mix<small>فارمولا</small></a>
+    <a href="#nutrients">Nutrients<small>غذائیت</small></a>
+    <a href="#ingredients">Prices<small>قیمتیں</small></a>
+    <a href="#insights">Insights<small>بچت</small></a>
+    <a href="#saved">Saved<small>محفوظ</small></a>
+    <a href="#account" id="navAcct">Sign up<small>اکاؤنٹ</small></a>
+  </nav>
+</div></header>
+<div class="ctx" id="ctx"><div class="wrap"><span>Feed: <b id="cxType">—</b></span><span>Cost: <b id="cxCost">—</b></span><span>Batch: <b id="cxBatch">—</b></span><a href="#formulate" id="cxChange">Change</a></div></div>
+
+<main>
+<!-- PAGE 1: FORMULATE -->
+<div class="page" id="p-formulate">
+<section class="band top"><div class="wrap">
+  <h1>Least-cost feed formulator</h1>
+  <div class="ur">کم خرچ فیڈ فارمولا کیلکولیٹر</div>
+  <p class="lead">Choose a feed, enter today's ingredient prices, and the solver finds the cheapest mix that still meets every nutrient target.</p>
+  <div class="chips" id="types" role="group" aria-label="Feed type"></div>
+  <div class="row">
+    <label for="batch">Batch size (kg)<input id="batch" type="number" min="1" step="50" value="1000" inputmode="decimal"></label>
+    <label for="bag">Bag size (kg)<input id="bag" type="number" min="1" step="1" value="50" inputmode="decimal"></label>
+  </div>
+</div></section>
+<section class="band"><div class="wrap res">
+  <div>
+    <div class="sackbox"><svg id="sack" viewBox="0 0 300 380" role="img" aria-label="Feed sack filled with the mix"></svg>
+      <div class="stamp" id="stamp"><b id="ckg">—</b><span>PKR per kg · <span id="tname"></span></span></div></div>
+  </div>
+  <div>
+    <h2>Cheapest mix</h2><div class="ur">سب سے سستا مکسچر</div>
+    <div class="msg" id="msg" role="alert"></div>
+    <div class="kpis">
+      <div class="kpi"><b id="kbag">—</b><span>PKR per bag</span></div>
+      <div class="kpi"><b id="kbatch">—</b><span>PKR per batch</span></div>
+      <div class="kpi"><b id="kcount">—</b><span>Ingredients used</span></div>
+    </div>
+    <div class="scroll"><table><thead><tr><th>Ingredient</th><th class="n">%</th><th class="n">kg / batch</th><th class="n">PKR / batch</th></tr></thead><tbody id="mix"></tbody></table></div>
+    <div class="btns"><button class="btn p" id="saveF">Save to my account</button><button class="btn" id="copy">Copy formula</button><span id="copied" style="align-self:center;color:var(--ok);font-weight:700"></span></div>
+    <div class="pnext"><span></span><a href="#nutrients">Check nutrients →</a></div>
+  </div>
+</div></section>
+</div>
+
+<!-- PAGE 2: NUTRIENTS -->
+<div class="page" id="p-nutrients" hidden>
+<section class="band"><div class="wrap">
+  <h2>Nutrient check</h2><div class="ur">غذائی اجزاء کی جانچ</div>
+  <p class="note">Every target the mix must meet, and where the cheapest mix lands. The green strip is the allowed range; the dot is the mix.</p>
+  <div class="msg" id="msg2" role="alert"></div>
+  <div class="scroll"><table class="nut"><thead><tr><th>Nutrient</th><th class="n">Target</th><th class="n">Mix</th><th style="width:30%">Within range</th><th></th></tr></thead><tbody id="nut"></tbody></table></div>
+  <h2 style="margin-top:36px">What sets the price</h2><div class="ur">قیمت کس چیز سے طے ہوتی ہے</div>
+  <p class="note">Nutrients sitting exactly on a limit are the ones holding the cost up. Loosening one of these (with a nutritionist's approval) lowers the price; the others have room to spare.</p>
+  <ul class="entry" id="binding"></ul>
+  <div class="pnext"><a href="#formulate">← Mix</a><a href="#ingredients">Edit prices →</a></div>
+</div></section>
+</div>
+
+<!-- PAGE 3: INGREDIENTS -->
+<div class="page" id="p-ingredients" hidden>
+<section class="band"><div class="wrap">
+  <h2>Ingredient prices and limits</h2><div class="ur">اجزاء کی قیمتیں اور حدیں</div>
+  <p class="note">Sample prices shown — enter today's market rates in PKR per kg. Untick anything you can't buy. The max % caps ingredients that birds tolerate only in small amounts. Changes are saved on this device.</p>
+  <div class="scroll"><table class="ing"><thead><tr><th>Use</th><th>Ingredient</th><th class="n">PKR / kg</th><th class="n">Max %</th><th class="n">In mix %</th></tr></thead><tbody id="ing"></tbody></table></div>
+  <div class="btns"><button class="btn" id="reset">Reset to sample prices</button></div>
+  <div class="pnext"><a href="#nutrients">← Nutrients</a><a href="#insights">See savings →</a></div>
+</div></section>
+</div>
+
+<!-- PAGE 4: INSIGHTS -->
+<div class="page" id="p-insights" hidden>
+<section class="band"><div class="wrap">
+  <h2>Price to get in</h2><div class="ur">کس قیمت پر شامل ہوگا</div>
+  <p class="note">For each unused ingredient, the highest price at which the solver would start using it. Useful when bargaining with suppliers.</p>
+  <ul class="entry" id="entry"></ul>
+  <h2 style="margin-top:36px">Savings against a fixed recipe</h2><div class="ur">پرانے فارمولے کے مقابلے میں بچت</div>
+  <p class="note">Many farms mix the same recipe every time. Enter what your current feed costs per kg to see what the optimised mix saves.</p>
+  <div class="row" style="margin-top:8px"><label for="cur" style="display:flex;flex-direction:column;font-weight:700;font-size:14px">Current feed cost (PKR / kg)<input id="cur" type="number" min="0" step="0.5" inputmode="decimal" style="width:160px;min-height:44px;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;background:var(--bg)"></label></div>
+  <div class="kpis" style="margin-top:16px">
+    <div class="kpi"><b id="sKg">—</b><span>Saved per kg</span></div>
+    <div class="kpi"><b id="sBag">—</b><span>Saved per bag</span></div>
+    <div class="kpi"><b id="sBatch">—</b><span>Saved per batch</span></div>
+  </div>
+  <div class="pnext"><a href="#ingredients">← Prices</a><a href="#saved">Saved →</a></div>
+</div></section>
+</div>
+
+<!-- PAGE 5: ABOUT -->
+<div class="page" id="p-about" hidden>
+<section class="band"><div class="wrap" style="max-width:760px">
+  <h2>How it works</h2><div class="ur">یہ کیسے کام کرتا ہے</div>
+  <p>Each ingredient brings energy, protein, minerals and amino acids, and each has a price. The app solves a <b>linear program</b>: choose the share of every ingredient so the total is 100%, every nutrient falls inside its target range, no ingredient passes its safe maximum, and the cost per kg is as low as possible.</p>
+  <p class="ur" style="font-size:17px">ہر جزو میں توانائی، پروٹین اور معدنیات ہوتی ہیں اور ہر ایک کی قیمت مختلف ہے۔ یہ ایپ ایسا مکسچر تلاش کرتی ہے جو تمام غذائی ضروریات پوری کرے اور سب سے سستا ہو۔</p>
+  <h2 style="margin-top:28px;font-size:22px">Using it</h2>
+  <ol>
+    <li>On <a href="#ingredients">Ingredients</a>, enter today's prices and untick what you can't buy.</li>
+    <li>On <a href="#formulate">Formulate</a>, pick the feed and batch size.</li>
+    <li>Check the <a href="#nutrients">Nutrients</a> page, then copy the formula for the mixer.</li>
+    <li>Recalculate whenever prices change — the cheapest mix changes with them.</li>
+  </ol>
+  <h2 style="margin-top:28px;font-size:22px">Limits</h2>
+  <p class="note">Nutrient values are typical table values per kg as fed, and targets are general guides, not a breed manual. Local ingredient quality varies. Have a poultry nutritionist check any formula before mixing at scale.</p>
+</div></section>
+</div>
+
+<!-- PAGE 6: SAVED -->
+<div class="page" id="p-saved" hidden>
+<section class="band"><div class="wrap">
+  <h2>Saved formulas</h2><div class="ur">محفوظ فارمولے</div>
+  <p class="note" id="savedNote">Sign in to keep formulas and prices on every device.</p>
+  <div id="savedList"></div>
+  <div class="pnext"><a href="#formulate">← Mix</a><a href="#about">Guide →</a></div>
+</div></section>
+</div>
+
+<!-- PAGE 7: ACCOUNT -->
+<div class="page" id="p-account" hidden>
+<section class="band"><div class="wrap" style="max-width:560px">
+  <div id="acctOut">
+    <div class="tabs" role="tablist"><button class="btn tab" id="tSignup" aria-pressed="true">Sign up</button><button class="btn tab" id="tLogin" aria-pressed="false">Log in</button></div>
+    <form id="fSignup" class="form" novalidate>
+      <h2>Create your free account</h2><div class="ur">مفت اکاؤنٹ بنائیں</div>
+      <p class="note">Save your prices and formulas, and use them on any phone.</p>
+      <label>Full name<input name="full_name" required autocomplete="name"></label>
+      <label>Mobile number<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="03xx xxxxxxx"></label>
+      <label>Farm or business name<input name="farm_name"></label>
+      <label>City / district<input name="city" placeholder="e.g. Multan"></label>
+      <label>I am a<select name="role"><option value="farmer">Poultry farmer</option><option value="feed_mill">Feed mill</option><option value="nutritionist">Nutritionist / vet</option><option value="other">Other</option></select></label>
+      <label>Email<input name="email" type="email" required autocomplete="email"></label>
+      <label>Password (8+ characters)<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+      <button class="btn p" type="submit">Sign up</button>
+    </form>
+    <form id="fLogin" class="form" novalidate hidden>
+      <h2>Log in</h2><div class="ur">لاگ اِن</div>
+      <label>Email<input name="email" type="email" required autocomplete="email"></label>
+      <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn p" type="submit">Log in</button>
+      <button class="linkb" type="button" id="forgot">Forgot password?</button>
+    </form>
+  </div>
+  <div id="acctIn" hidden>
+    <h2 id="hello">Your account</h2><div class="ur">آپ کا اکاؤنٹ</div>
+    <p class="note" id="acctEmail"></p>
+    <form id="fProfile" class="form" novalidate>
+      <label>Full name<input name="full_name" required></label>
+      <label>Mobile number<input name="phone" type="tel" inputmode="tel"></label>
+      <label>Farm or business name<input name="farm_name"></label>
+      <label>City / district<input name="city"></label>
+      <label>I am a<select name="role"><option value="farmer">Poultry farmer</option><option value="feed_mill">Feed mill</option><option value="nutritionist">Nutritionist / vet</option><option value="other">Other</option></select></label>
+      <label>Number of birds<input name="birds" type="number" min="0" inputmode="numeric"></label>
+      <button class="btn p" type="submit">Save profile</button>
+    </form>
+    <div class="btns"><button class="btn" id="logout">Log out</button></div>
+  </div>
+  <form id="fReset" class="form" novalidate hidden>
+    <h2>Set a new password</h2>
+    <label>New password (8+ characters)<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+    <button class="btn p" type="submit">Update password</button>
+  </form>
+  <p class="amsg" id="amsg" role="status"></p>
+</div></section>
+</div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/javascript-lp-solver@0.4.24/prod/solver.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.1/dist/umd/supabase.js"></script>
+<script src="data.js"></script>
+<script>
+{
+const COL={maize:'#f4c02c',wbran:'#b98a4e',rpol:'#e9d8a6',sbm:'#c9a227',sfm:'#7a6a4f',cnm:'#9c7d2c',csm:'#5e4b32',fish:'#8a9aa6',cgm:'#f08c2b',oil:'#ffd76a',lime:'#d9d9d9',dcp:'#bfb7a8',lys:'#d4322a',meth:'#8e2a6b',salt:'#f2f2f2',premix:'#3f7f8c'};
+const KEY='feedlp.v1';
+const fmt=(x,d=0)=>Number(x).toLocaleString('en-PK',{minimumFractionDigits:d,maximumFractionDigits:d});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let st={type:'starter',batch:1000,bag:50,ings:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)st={...st,...s}}catch(e){}
+const ings=()=>ING.map(g=>{const o=st.ings[g.id]||{};return {...g,price:o.price??g.price,use:o.use??true,max:g.fix!=null?null:(o.max??g.max)}});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const solve=(list,spec)=>window.solver.Solve(buildModel(list,spec));
+const $=id=>document.getElementById(id);
+
+$('types').innerHTML=Object.entries(SPEC).map(([k,s])=>`<button class="chip" data-k="${k}" aria-pressed="${k===st.type}">${esc(s.en)}<small>${esc(s.ur)}</small></button>`).join('');
+$('types').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.type=b.dataset.k;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b));save();run()});
+$('batch').value=st.batch;$('bag').value=st.bag;
+$('batch').addEventListener('input',e=>{st.batch=Math.max(1,+e.target.value||0);save();run()});
+$('bag').addEventListener('input',e=>{st.bag=Math.max(1,+e.target.value||0);save();run()});
+
+function renderIng(res){
+  $('ing').innerHTML=ings().map(g=>`<tr><td><input type="checkbox" data-id="${g.id}" data-f="use" ${g.use?'checked':''} ${g.fix!=null?'disabled':''} aria-label="Use ${esc(g.en)}"></td>
+  <td class="nm">${esc(g.en)}<span class="ur">${esc(g.ur)}</span></td>
+  <td class="n"><input type="number" min="0" step="1" data-id="${g.id}" data-f="price" value="${g.price}" aria-label="${esc(g.en)} price"></td>
+  <td class="n">${g.fix!=null?'fixed '+g.fix:`<input type="number" min="0" max="100" step="0.5" data-id="${g.id}" data-f="max" value="${g.max}" aria-label="${esc(g.en)} max percent">`}</td>
+  <td class="n" data-in="${g.id}">${res&&res[g.id]?fmt(res[g.id]*100,2):'–'}</td></tr>`).join('');
+}
+$('ing').addEventListener('change',e=>{const t=e.target,id=t.dataset.id,f=t.dataset.f;if(!id)return;const o=st.ings[id]||(st.ings[id]={});o[f]=f==='use'?t.checked:Math.max(0,+t.value||0);save();run(true);FF.onPrices&&FF.onPrices()});
+$('reset').addEventListener('click',()=>{st.ings={};save();run();FF.onPrices&&FF.onPrices()});
+
+function sack(list,res){
+  const used=list.filter(g=>res[g.id]>1e-6).sort((a,b)=>res[b.id]-res[a.id]);
+  let y=372,bands='';
+  for(const g of used){const h=res[g.id]*318;y-=h;bands+=`<rect x="0" y="${y.toFixed(1)}" width="300" height="${(h+.6).toFixed(1)}" fill="${COL[g.id]}"/>`}
+  const body='M44 54 Q30 60 28 120 L22 330 Q22 372 70 374 L230 374 Q278 372 278 330 L272 120 Q270 60 256 54 Z';
+  $('sack').innerHTML=`<defs><clipPath id="cp"><path d="${body}"/></clipPath><linearGradient id="sh" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".18"/><stop offset=".35" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient></defs>
+  <ellipse cx="150" cy="376" rx="128" ry="6" fill="#0002"/>
+  <path d="${body}" style="fill:light-dark(#efe6cf,#3a342a)"/>
+  <g clip-path="url(#cp)">${bands}<rect width="300" height="380" fill="url(#sh)"/></g>
+  <path d="${body}" style="fill:none;stroke:var(--ink);stroke-width:3"/>
+  <path d="M44 54 Q150 30 256 54 L262 24 Q150 4 38 24 Z" style="fill:light-dark(#e2d6b6,#4a4235);stroke:var(--ink);stroke-width:3"/>
+  <path d="M60 22 l10 14 l10 -14 l10 14 l10 -14 l10 14 l10 -14 l10 14 l10 -14 l10 14 l10 -14 l10 14 l10 -14 l10 14 l10 -14 l10 14 l10 -14 l10 14" style="fill:none;stroke:var(--ink);stroke-width:2"/>`;
+}
+
+function run(keepIng){
+  const spec=SPEC[st.type],list=ings(),res=solve(list,spec);
+  $('tname').textContent=spec.en.split(' (')[0];
+  $('cxType').textContent=spec.en;$('cxBatch').textContent=fmt(st.batch)+' kg';
+  const ok=res.feasible&&res.result!=null;
+  $('msg').style.display=$('msg2').style.display=ok?'none':'block';
+  $('msg2').textContent='No feasible mix — see the Formulate page.';
+  $('msg').textContent=ok?'':'No mix can meet these targets with the ingredients ticked. Tick more ingredients or raise a max % limit. کوئی مکسچر ممکن نہیں — مزید اجزاء شامل کریں۔';
+  if(!ok){$('cxCost').textContent='no feasible mix';$('binding').innerHTML='';$('mix').innerHTML='';$('nut').innerHTML='';$('ckg').textContent='—';['kbag','kbatch','kcount'].forEach(i=>$(i).textContent='—');$('entry').innerHTML='';$('sack').innerHTML='';if(!keepIng)renderIng(null);return}
+  const ck=res.result,used=list.filter(g=>res[g.id]>1e-6).sort((a,b)=>res[b.id]-res[a.id]);
+  $('ckg').textContent=fmt(ck,2);$('kbag').textContent=fmt(ck*st.bag);$('kbatch').textContent=fmt(ck*st.batch);$('kcount').textContent=used.length;
+  $('mix').innerHTML=used.map(g=>`<tr><td><span class="sw" style="background:${COL[g.id]}"></span>${esc(g.en)} <span class="ur">${esc(g.ur)}</span></td><td class="n">${fmt(res[g.id]*100,2)}</td><td class="n">${fmt(res[g.id]*st.batch,1)}</td><td class="n">${fmt(res[g.id]*st.batch*g.price)}</td></tr>`).join('')
+    +`<tr><td><b>Total</b></td><td class="n"><b>100.00</b></td><td class="n"><b>${fmt(st.batch,1)}</b></td><td class="n"><b>${fmt(ck*st.batch)}</b></td></tr>`;
+  $('nut').innerHTML=NUT.map(n=>{const [lo,hi]=spec[n.k];const v=used.reduce((a,g)=>a+res[g.id]*g[n.k],0);
+    const a=(lo??hi)*0.7,b=(hi??lo)*1.3,p=x=>Math.max(0,Math.min(100,(x-a)/(b-a)*100));
+    const tol=x=>Math.abs(x)*1e-4+1e-6;const inR=(lo==null||v>=lo-tol(lo))&&(hi==null||v<=hi+tol(hi));
+    const tgt=lo!=null&&hi!=null?`${fmt(lo,n.d)}–${fmt(hi,n.d)}`:lo!=null?`≥ ${fmt(lo,n.d)}`:`≤ ${fmt(hi,n.d)}`;
+    return `<tr><td>${esc(n.en)} <span class="ur">${esc(n.ur)}</span></td><td class="n">${tgt} ${n.u==='%'?'%':''}</td><td class="n"><b>${fmt(v,n.d)}</b>${n.u==='%'?' %':''}</td>
+    <td><div class="bar"><div class="rng" style="left:${p(lo??a)}%;right:${100-p(hi??b)}%"></div><div class="dot" style="left:${p(v)}%"></div></div></td><td class="${inR?'ok':'bad'}">${inR?'✓ OK':'✗'}</td></tr>`}).join('');
+  if(!keepIng)renderIng(res);else document.querySelectorAll('[data-in]').forEach(c=>{const id=c.dataset.in;c.textContent=res[id]?fmt(res[id]*100,2):'–'});
+  sack(list,res);
+  // price at which each unused ingredient would enter (bisection)
+  const out=[];
+  for(const g of list){if(!g.use||g.fix!=null||res[g.id]>1e-6||!g.max)continue;
+    const test=pr=>{const r=solve(list.map(x=>x.id===g.id?{...x,price:pr}:x),spec);return r.feasible&&r[g.id]>1e-4};
+    if(!test(0)){out.push(`<li>${esc(g.en)}: not useful at any price for this feed</li>`);continue}
+    let lo=0,hi=g.price;for(let i=0;i<18;i++){const m=(lo+hi)/2;test(m)?lo=m:hi=m}
+    out.push(`<li><b>${esc(g.en)}</b>: enters below about <b>PKR ${fmt(lo)}</b>/kg (now ${fmt(g.price)})</li>`)}
+  $('entry').innerHTML=out.join('')||'<li>Every available ingredient is already in the mix.</li>';
+  const bind=[];for(const n of NUT){const [lo,hi]=spec[n.k];const v=used.reduce((a,g)=>a+res[g.id]*g[n.k],0);const t=x=>Math.abs(x)*1e-4+1e-6;
+    if(lo!=null&&Math.abs(v-lo)<=t(lo))bind.push(`<li><b>${esc(n.en)}</b> is at its minimum (${fmt(lo,n.d)}${n.u==='%'?' %':' '+n.u})</li>`);
+    else if(hi!=null&&Math.abs(v-hi)<=t(hi))bind.push(`<li><b>${esc(n.en)}</b> is at its maximum (${fmt(hi,n.d)}${n.u==='%'?' %':' '+n.u})</li>`)}
+  for(const g of used){if(g.fix==null&&g.max&&Math.abs(res[g.id]*100-g.max)<1e-4)bind.push(`<li><b>${esc(g.en)}</b> is at its ${fmt(g.max,1)} % cap — a cheap ingredient the solver wants more of</li>`)}
+  $('binding').innerHTML=bind.join('')||'<li>No limits are tight.</li>';
+  $('cxCost').textContent=`PKR ${fmt(ck,2)}/kg · ${fmt(ck*st.bag)} per ${fmt(st.bag)} kg bag`;
+  window._last={spec,used,res,ck};
+  savings();
+}
+$('copy').addEventListener('click',async()=>{const L=window._last;if(!L)return;
+  const t=`${L.spec.en} — least-cost mix\n`+L.used.map(g=>`${g.en}: ${(L.res[g.id]*100).toFixed(2)}% (${(L.res[g.id]*st.batch).toFixed(1)} kg)`).join('\n')+`\nCost: PKR ${L.ck.toFixed(2)}/kg, PKR ${(L.ck*st.bag).toFixed(0)} per ${st.bag} kg bag`;
+  try{await navigator.clipboard.writeText(t);$('copied').textContent='Copied'}catch(e){$('copied').textContent='Copy blocked — select the table instead'}});
+function savings(){const L=window._last,c=+st.cur||0;const set=(i,v)=>$(i).textContent=v;
+  if(!L||!c){['sKg','sBag','sBatch'].forEach(i=>set(i,'—'));return}
+  const d=c-L.ck;set('sKg','PKR '+fmt(d,2));set('sBag','PKR '+fmt(d*st.bag));set('sBatch','PKR '+fmt(d*st.batch))}
+$('cur').value=st.cur||'';$('cur').addEventListener('input',e=>{st.cur=+e.target.value||0;save();savings()});
+const ROUTES=['formulate','nutrients','ingredients','insights','about','saved','account'];
+function route(){const h=location.hash.slice(1);const r=ROUTES.includes(h)?h:'formulate';
+  for(const x of ROUTES)$('p-'+x).hidden=x!==r;
+  document.querySelectorAll('.nav a').forEach(a=>{if(a.getAttribute('href')==='#'+r)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  $('ctx').hidden=['formulate','account','about'].includes(r);window.FF&&FF.onRoute&&FF.onRoute(r);window.scrollTo(0,0)}
+window.FF={getSt:()=>st,setIngs:v=>{st.ings=v||{};save();run()},fmt,esc,COL,route};
+window.addEventListener('hashchange',route);route();
+run();
+}
+</script>
+<script src="account.js"></script>
+</body>
+</html>
