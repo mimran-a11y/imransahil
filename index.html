@@ -15,11 +15,13 @@ p{margin:0;padding:24px}
 <body>
 <p id="m">Open this page from a lecture to play a video.</p>
 <script>
-// Plays one YouTube video in YouTube's own player. The address names the video: ?v=VIDEO_ID
-const id = new URLSearchParams(location.search).get("v") || "";
+// Plays one YouTube video in YouTube's own player. The address names the video:
+// ?v=VIDEO_ID, and if needed the part to play in seconds: &start=30&end=120
+const q = new URLSearchParams(location.search), id = q.get("v") || "";
+const part = ["start", "end"].filter(k => /^\d+$/.test(q.get(k) || "")).map(k => "&" + k + "=" + q.get(k)).join("");
 if (/^[\w-]{11}$/.test(id)) {
   const f = document.createElement("iframe");
-  f.src = "https://www.youtube.com/embed/" + id + "?autoplay=1&rel=0";
+  f.src = "https://www.youtube.com/embed/" + id + "?autoplay=1&rel=0" + part;
   f.title = "YouTube video";
   f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
   f.allowFullscreen = true;
