@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<title>Video player</title>
+<style>
+html,body{margin:0;height:100%;background:#134A85;color:#fff;font:20px/1.4 "Times New Roman",Times,serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+p{margin:0;padding:24px}
+</style>
+</head>
+<body>
+<p id="m">Open this page from a lecture to play a video.</p>
+<script>
+// Plays one YouTube video in YouTube's own player. The address names the video: ?v=VIDEO_ID
+const id = new URLSearchParams(location.search).get("v") || "";
+if (/^[\w-]{11}$/.test(id)) {
+  const f = document.createElement("iframe");
+  f.src = "https://www.youtube.com/embed/" + id + "?autoplay=1&rel=0";
+  f.title = "YouTube video";
+  f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  f.allowFullscreen = true;
+  f.referrerPolicy = "strict-origin-when-cross-origin";
+  document.getElementById("m").replaceWith(f);
+}
+</script>
+</body>
+</html>
